@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小一詞語 BINGO 抽籤機</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f0fdf4;
+            background-image: radial-gradient(#bbf7d0 2px, transparent 2px);
+            background-size: 30px 30px;
+        }
+
+        /* 平板觸控最佳化設定 */
+        button, .btn-press {
+            touch-action: manipulation; /* 取消雙擊放大，讓點擊零延遲 */
+            -webkit-tap-highlight-color: transparent; /* 移除安卓點擊時的預設反白底色 */
+            user-select: none; /* 防止文字被意外選取 */
+        }
+
+        .pop-animation {
+            animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes pop {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .btn-press:active {
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 0 #16a34a;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-8 px-4">
+
+    <div class="max-w-3xl w-full bg-white rounded-3xl shadow-xl overflow-hidden border-4 border-green-400">
+        
+        <!-- Header -->
+        <div class="bg-green-400 text-white text-center py-6 select-none">
+            <h1 class="text-4xl md:text-5xl font-black tracking-widest drop-shadow-md">✨ 小一詞語 BINGO ✨</h1>
+        </div>
+
+        <div class="p-6 flex flex-col items-center">
+            
+            <!-- Main Display Area -->
+            <div class="w-full max-w-lg aspect-video bg-green-50 rounded-2xl border-4 border-dashed border-green-300 flex items-center justify-center mb-8 relative select-none">
+                <div id="wordDisplay" class="text-6xl md:text-8xl font-black text-green-700 text-center drop-shadow-sm px-4">
+                    準備好了嗎？
+                </div>
+                <div id="emptyMessage" class="hidden absolute text-3xl font-bold text-red-500 pop-animation">
+                    所有詞語已抽完！
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex flex-col sm:flex-row gap-4 mb-8 w-full justify-center">
+                <button id="drawBtn" onclick="drawWord()" class="btn-press bg-green-500 hover:bg-green-600 text-white text-3xl font-bold py-4 px-12 rounded-full shadow-[0_6px_0_0_#16a34a] transition-all flex items-center justify-center select-none">
+                    🎲 抽籤！
+                </button>
+                <button onclick="resetGame()" class="btn-press bg-orange-400 hover:bg-orange-500 text-white text-xl font-bold py-4 px-8 rounded-full shadow-[0_6px_0_0_#ea580c] transition-all flex items-center justify-center select-none">
+                    🔄 重新開始
+                </button>
+            </div>
+
+            <!-- Status -->
+            <div class="text-gray-500 font-bold text-lg mb-4 select-none">
+                剩餘詞語：<span id="remainingCount" class="text-green-600 text-2xl">0</span> 個
+            </div>
+
+            <!-- History Area -->
+            <div class="w-full">
+                <h2 class="text-2xl font-bold text-gray-700 mb-4 border-b-2 border-gray-200 pb-2">📜 已抽出的詞語 (<span id="drawnCount">0</span>)</h2>
+                <div id="historyContainer" class="flex flex-wrap gap-3">
+                    <!-- History tags will appear here -->
+                    <span class="text-gray-400 italic">尚未開始抽籤...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂確認彈出視窗 -->
+    <div id="confirmModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-4">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl max-w-sm w-full text-center pop-animation">
+            <div class="text-5xl mb-4">⚠️</div>
+            <h3 class="text-2xl font-bold text-gray-800 mb-2">重新開始？</h3>
+            <p class="text-gray-600 mb-8 font-medium">確定要重新開始遊戲嗎？<br>這會清除所有已抽出的紀錄！</p>
+            <div class="flex justify-center gap-4">
+                <button onclick="closeModal()" class="btn-press flex-1 px-6 py-3 rounded-full bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold text-lg transition-colors">取消</button>
+                <button onclick="confirmReset()" class="btn-press flex-1 px-6 py-3 rounded-full bg-orange-500 hover:bg-orange-600 text-white font-bold text-lg transition-colors shadow-[0_4px_0_0_#ea580c]">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 用戶提供的所有詞語（包含重複，用 Set 過濾確保每個詞語只出現一次）
+        const rawWords = [
+            "風紀", "書包", "圖書館", "課本", "同學", "看書", "上課", "時間表", 
+            "人文", "校務處", "電腦室", "寫字", "書包", "排隊", "小休", "洗手間", 
+            "老師", "課室", "唱歌", "音樂室", "教員室", "風紀", "普通話", "禮堂", 
+            "數學", "操場", "午會", "工友", "中文", "校長", "副校長", "做手工", 
+            "科學", "風紀", "活力午餐", "放學", "黑板", "人文", "工友", "做手工", 
+            "數學", "姑娘", "筆袋", "視覺藝術", "訓導主任", "排隊", "畫畫", "活力午餐", 
+            "英文", "教員室", "午會", "多元智能", "音樂室", "中文", "小休", "默書", 
+            "禮堂", "班主任", "操場", "校務處", "電腦室", "視覺藝術", "圖書館", "功課"
+        ];
+
+        // 提取不重複的詞語庫
+        const uniqueWords = [...new Set(rawWords)];
+        
+        let pool = [];
+        let drawn = [];
+
+        const wordDisplay = document.getElementById('wordDisplay');
+        const emptyMessage = document.getElementById('emptyMessage');
+        const remainingCount = document.getElementById('remainingCount');
+        const drawnCount = document.getElementById('drawnCount');
+        const historyContainer = document.getElementById('historyContainer');
+        const drawBtn = document.getElementById('drawBtn');
+        const confirmModal = document.getElementById('confirmModal');
+
+        // 初始化遊戲
+        function init() {
+            pool = [...uniqueWords];
+            drawn = [];
+            updateUI();
+            wordDisplay.textContent = "準備好了嗎？";
+            wordDisplay.classList.remove('pop-animation');
+            emptyMessage.classList.add('hidden');
+            drawBtn.disabled = false;
+            drawBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+
+        // 抽籤邏輯
+        function drawWord() {
+            if (pool.length === 0) {
+                return;
+            }
+
+            // 移除舊的動畫 class 以便重新觸發
+            wordDisplay.classList.remove('pop-animation');
+            
+            // 觸發重繪 (Reflow) 以重啟動畫
+            void wordDisplay.offsetWidth; 
+
+            // 隨機抽取
+            const randomIndex = Math.floor(Math.random() * pool.length);
+            const selectedWord = pool[randomIndex];
+
+            // 更新陣列
+            pool.splice(randomIndex, 1);
+            drawn.push(selectedWord);
+
+            // 更新畫面
+            wordDisplay.textContent = selectedWord;
+            wordDisplay.classList.add('pop-animation');
+            
+            updateUI();
+
+            // 檢查是否抽完
+            if (pool.length === 0) {
+                emptyMessage.classList.remove('hidden');
+                drawBtn.disabled = true;
+                drawBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        // 重新開始（開啟自訂確認視窗）
+        function resetGame() {
+            confirmModal.classList.remove('hidden');
+        }
+
+        // 關閉確認視窗
+        function closeModal() {
+            confirmModal.classList.add('hidden');
+        }
+
+        // 確認重新開始
+        function confirmReset() {
+            closeModal();
+            init();
+        }
+
+        // 更新介面計數與歷史紀錄
+        function updateUI() {
+            remainingCount.textContent = pool.length;
+            drawnCount.textContent = drawn.length;
+
+            if (drawn.length === 0) {
+                historyContainer.innerHTML = '<span class="text-gray-400 italic">尚未開始抽籤...</span>';
+            } else {
+                historyContainer.innerHTML = '';
+                // 反向迴圈，讓最新抽出的詞語排在最前面
+                for (let i = drawn.length - 1; i >= 0; i--) {
+                    const tag = document.createElement('div');
+                    // 最新抽出的標籤給予特別顏色
+                    if (i === drawn.length - 1) {
+                        tag.className = 'bg-yellow-400 text-yellow-900 px-4 py-2 rounded-xl text-lg font-bold shadow-sm pop-animation border-2 border-yellow-500';
+                    } else {
+                        tag.className = 'bg-white border-2 border-green-200 text-green-800 px-4 py-2 rounded-xl text-lg font-bold shadow-sm';
+                    }
+                    tag.textContent = drawn[i];
+                    historyContainer.appendChild(tag);
+                }
+            }
+        }
+
+        // 網頁載入時初始化
+        window.onload = init;
+    </script>
+</body>
+</html>
